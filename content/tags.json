@@ -1,0 +1,8 @@
+{
+  "_comment": "Each physical NFC tag holds a permanent URL ending in /t/<tag-id>/. This file decides what each tag reveals. To change what a tag shows, edit the entry here — never reprogram the tag.",
+  "01": {
+    "artwork": "the-geography-of-silence",
+    "experience": "poem",
+    "note": "First tag — behind the painting The Geography of Silence"
+  }
+}
