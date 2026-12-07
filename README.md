@@ -61,3 +61,25 @@ At present the only type is `poem`. New types (`sound`, `image`, `fragment`, `se
 
 - `/t/01/?tag=02` previews what tag 02 would show
 - `/?artwork=the-geography-of-silence&experience=poem` previews an artwork directly
+
+## Prerecorded narration
+
+The Geography of Silence uses a self-hosted WAV recording generated in Google AI Studio
+on 7 December 2026, with Gemini 3.8 Flash TTS and the Bodi preset. It was generated
+without selecting an API key or enabling a paid service. Direction: mature British male,
+low and slightly textured, intimate, contemplative, ending in quiet acceptance.
+
+The artwork JSON’s optional `recording` object contains a site-root-relative `src`
+and an ordered `cues` array with one timestamp (seconds) for each poem line.
+The file includes 4.2 seconds of initial silence to cover the opening transition;
+all cues include that introduction. Cue timing was estimated from speech pauses.
+
+Audio loads only after choosing listen. Pause/resume preserves the position;
+switching from reading to listening begins at the current line. Leaving the tab
+pauses playback. An unavailable or stalled recording falls back to browser speech,
+then to silent reading if speech fails. Read mode and all NFC URLs remain unchanged.
+No visitor-facing API, external audio service, or paid subscription is required.
+
+To replace narration, update the WAV and its cues together. The NFC tag stub and
+`content/tags.json` do not need to change. Check playback on actual iOS and Android
+devices after changing audio; desktop responsive tests do not emulate their audio policies.

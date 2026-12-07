@@ -11,6 +11,7 @@
 
 import { createTexture } from './texture.js';
 import { speechSupported, pickVoice, speakLine, silence } from './voice.js';
+import { createRecording } from './recording.js';
 
 const ROOT = new URL('../../', import.meta.url);           // site root, wherever it is hosted
 const DEFAULT_PALETTE = {
@@ -140,6 +141,9 @@ function renderPoem({ canvas, stage, artwork, experience }) {
   const reading = { lineInterval: 3600, stanzaInterval: 6000, ...(experience.reading || {}) };
   const voiceCfg = { lang: 'en', rate: 0.78, pitch: 0.94, linePause: 1100, stanzaPause: 2600, ...(experience.voice || {}) };
 
+  const recording = createRecording(experience.recording, ROOT);
+  const canListen = !!recording || speechSupported;
+
   /* —— threshold —— */
   const title = el('h1', { class: 'title' });
   artwork.title.split(' ').forEach(w => title.append(el('span', { class: 'word', text: w }), ' '));
@@ -149,7 +153,7 @@ function renderPoem({ canvas, stage, artwork, experience }) {
   const readBtn = el('button', { class: 'choice', type: 'button', text: 'read' });
   const listenBtn = el('button', { class: 'choice', type: 'button', text: 'listen' });
   const choices = el('div', { class: 'choices' }, readBtn);
-  if (speechSupported) choices.append(el('span', { class: 'sep', 'aria-hidden': 'true' }), listenBtn);
+  if (canListen) choices.append(el('span', { class: 'sep', 'aria-hidden': 'true' }), listenBtn);
 
   const threshold = el('header', { class: 'threshold' }, kicker, title, byline, choices);
 
@@ -171,7 +175,7 @@ function renderPoem({ canvas, stage, artwork, experience }) {
   const voiceBtn = el('button', { class: 'ctl', type: 'button', 'aria-pressed': 'false', 'aria-label': 'Listen to the poem', html: ICONS.voice });
   const pauseBtn = el('button', { class: 'ctl', type: 'button', 'aria-label': 'Pause', html: ICONS.pause, hidden: '' });
   const controls = el('nav', { class: 'controls', 'aria-label': 'Audio' }, pauseBtn);
-  if (speechSupported) controls.append(voiceBtn);
+  if (canListen) controls.append(voiceBtn);
   const status = el('p', { class: 'status', 'aria-live': 'polite' });
 
   const again = el('button', { class: 'choice', type: 'button', text: 'again' });
@@ -195,6 +199,38 @@ function renderPoem({ canvas, stage, artwork, experience }) {
   let run = 0;             // increments to cancel the running sequence
   let wakeLock = null;
   let finished = false;
+  let started = false;
+  let ready = false;
+  let recordingFailed = false;
+  const useRecording = () => recording && !recordingFailed;
+
+  function syncRecording(time) {
+    if (mode !== 'listen' || paused || finished || poem.hidden) return;
+    const cues = experience.recording.cues;
+    let active = -1;
+    cues.forEach((cue, i) => { if (time >= cue) { reveal(i); active = i; } });
+    if (active >= 0) cursor = active;
+    lines.forEach((line, i) => line.node.classList.toggle('is-speaking', i === active));
+  }
+  function recordingFallback() {
+    if (recordingFailed || mode !== 'listen' || finished) return;
+    recordingFailed = true;
+    stop();
+    setMode(speechSupported ? 'listen' : 'read', true);
+    flash(speechSupported ? 'using the device voice' : 'reading in silence');
+    if (!paused && ready) sequence();
+  }
+  if (recording) {
+    recording.onTime = syncRecording;
+    recording.onError = recordingFallback;
+    recording.onEnd = () => {
+      if (mode !== 'listen' || paused || finished || !useRecording()) return;
+      lines.forEach((_, i) => reveal(i));
+      lines.forEach(l => l.node.classList.remove('is-speaking'));
+      cursor = lines.length;
+      finish();
+    };
+  }
 
   const wait = (ms, id) => new Promise(r => {
     const tm = setTimeout(r, ms);
@@ -214,7 +250,13 @@ function renderPoem({ canvas, stage, artwork, experience }) {
   }
 
   async function sequence() {
+    if (paused || finished) return;
+    if (mode === 'listen' && useRecording()) {
+      syncRecording(recording.time);
+      return;
+    }
     const id = ++run;
+    if (mode === 'listen') { await voiceReady; if (id !== run) return; }
     while (cursor < lines.length) {
       const L = lines[cursor];
       if (mode === 'listen') {
@@ -226,7 +268,7 @@ function renderPoem({ canvas, stage, artwork, experience }) {
         L.node.classList.remove('is-speaking');
         if (id !== run) return;
         reveal(cursor);
-        if (result === 'error') { setMode('read', true); return; }
+        if (result === 'error' || result === 'timeout') { silence(); setMode('read', true); sequence(); return; }
         await wait(L.lastInStanza ? voiceCfg.stanzaPause : voiceCfg.linePause, id);
       } else {
         reveal(cursor);
@@ -238,9 +280,10 @@ function renderPoem({ canvas, stage, artwork, experience }) {
     finish();
   }
 
-  function stop() { run++; cancelWaits(); silence(); lines.forEach(l => l.node.classList.remove('is-speaking')); }
+  function stop() { run++; cancelWaits(); silence(); recording?.pause(); lines.forEach(l => l.node.classList.remove('is-speaking')); }
 
   async function finish() {
+    if (finished) return;
     finished = true;
     releaseWake();
     controls.classList.remove('is-shown');
@@ -279,18 +322,24 @@ function renderPoem({ canvas, stage, artwork, experience }) {
   }
 
   async function begin(chosen) {
-    if (chosen === 'listen') unlockSpeech();
+    if (started) return;
+    started = true;
+    setMode(chosen, true);
+    if (chosen === 'listen') {
+      unlockSpeech();
+      if (useRecording()) recording.play(0);
+    }
     threshold.classList.add('is-gone');
     choices.classList.remove('is-shown');
     tex.set({ chaos: calm + 0.35, hope: 0 });
     requestWake();
-    if (chosen === 'listen') await voiceReady;
-    setMode(chosen, true);
+    // Start audio inside the tap; its silent introduction covers the transition.
     await sleep(3200);
     threshold.hidden = true;
     poem.hidden = false;
     show(controls, 1200);
     await sleep(600);
+    ready = true;
     sequence();
   }
 
@@ -303,7 +352,12 @@ function renderPoem({ canvas, stage, artwork, experience }) {
     paused = false;
     pauseBtn.innerHTML = ICONS.pause; pauseBtn.setAttribute('aria-label', 'Pause');
     if (mode === 'listen') { setMode('read'); sequence(); }
-    else { unlockSpeech(); await voiceReady; setMode('listen'); sequence(); }
+    else {
+      unlockSpeech();
+      setMode('listen');
+      if (useRecording()) recording.play(experience.recording.cues[cursor]);
+      sequence();
+    }
   });
 
   pauseBtn.addEventListener('click', () => {
@@ -316,6 +370,7 @@ function renderPoem({ canvas, stage, artwork, experience }) {
       paused = false;
       pauseBtn.innerHTML = ICONS.pause; pauseBtn.setAttribute('aria-label', 'Pause');
       flash('');
+      if (mode === 'listen' && useRecording()) recording.play();
       sequence();
     }
   });
@@ -331,13 +386,19 @@ function renderPoem({ canvas, stage, artwork, experience }) {
     stop();
     lines.forEach(l => { l.node.classList.remove('is-shown'); l.stanzaNode.classList.remove('is-past'); });
     cursor = 0; finished = false; paused = false;
+    pauseBtn.innerHTML = ICONS.pause; pauseBtn.setAttribute('aria-label', 'Pause');
+    setMode(mode, true);
+    if (mode === 'listen') {
+      unlockSpeech();
+      if (useRecording()) recording.play(0);
+    }
     tex.set({ chaos: calm + 0.35, hope: 0 });
     requestWake();
     setTimeout(() => { show(controls); sequence(); }, 3000);
   });
 
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden && mode === 'listen' && !paused && !finished && !poem.hidden) pauseBtn.click();
+    if (document.hidden && started && mode === 'listen' && !paused && !finished) pauseBtn.click();
     if (!document.hidden && wakeLock === null && !finished && !poem.hidden) requestWake();
   });
 }

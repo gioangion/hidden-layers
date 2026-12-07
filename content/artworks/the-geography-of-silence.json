@@ -5,30 +5,38 @@
   "year": "2026",
   "medium": "Painting",
   "lang": "en",
-
   "palette": {
-    "ground":  "#8c7183",
-    "shadow":  "#0b090b",
-    "light":   "#ece6dc",
+    "ground": "#8c7183",
+    "shadow": "#0b090b",
+    "light": "#ece6dc",
     "accent1": "#3fb6ad",
     "accent2": "#e2c043",
     "accent3": "#a8213a"
   },
-
   "texture": {
     "type": "strata",
     "chaos": 0.85,
     "calm": 0.35,
     "scratches": 0.6
   },
-
   "experiences": {
     "poem": {
       "type": "poem",
       "stanzas": [
-        ["There are things we bury", "without knowing where."],
-        ["They return as colours,", "as scratches on a surface,", "as silence in a crowded room."],
-        ["Perhaps nothing is ever lost.", "Perhaps it simply learns", "to exist differently."]
+        [
+          "There are things we bury",
+          "without knowing where."
+        ],
+        [
+          "They return as colours,",
+          "as scratches on a surface,",
+          "as silence in a crowded room."
+        ],
+        [
+          "Perhaps nothing is ever lost.",
+          "Perhaps it simply learns",
+          "to exist differently."
+        ]
       ],
       "reading": {
         "lineInterval": 3600,
@@ -40,6 +48,19 @@
         "pitch": 0.94,
         "linePause": 1100,
         "stanzaPause": 2600
+      },
+      "recording": {
+        "src": "assets/audio/the-geography-of-silence.wav",
+        "cues": [
+          4.2,
+          6.6,
+          9.7,
+          12,
+          15.7,
+          20.9,
+          25,
+          28.3
+        ]
       }
     }
   }
